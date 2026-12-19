@@ -23,6 +23,9 @@ interface PlaySchoolDao {
     @Query("SELECT * FROM branches ORDER BY id ASC")
     fun observeBranches(): Flow<List<BranchEntity>>
 
+    @Query("SELECT * FROM branches ORDER BY id ASC")
+    suspend fun getBranchesOnce(): List<BranchEntity>
+
     @Query("SELECT COUNT(*) FROM branches")
     suspend fun getBranchCount(): Int
 

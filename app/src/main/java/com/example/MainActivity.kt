@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.StudentEntity
 import com.example.data.UserSession
+import com.example.data.WorkspaceMode
 import com.example.data.signOutGoogle
 import com.example.ui.AdminModule
 import com.example.ui.AdminTab
@@ -70,6 +71,7 @@ import com.example.ui.screens.StudentsScreen
 import com.example.ui.screens.TeacherPortalScreen
 import com.example.ui.screens.TeachersScreen
 import com.example.ui.screens.WhatsAppRemindersScreen
+import com.example.ui.screens.WorkspaceModeScreen
 import com.example.ui.theme.LittleBloomTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -145,8 +147,31 @@ private fun LittleBloomSignedInApp(
         return
     }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val needsWorkspaceSetup =
+        state.workspaceMode == WorkspaceMode.UNSET ||
+            (state.workspaceMode == WorkspaceMode.SINGLE && state.singleSchoolId == null)
+
     Box(modifier = Modifier.fillMaxSize()) {
-        when (state.session) {
+        if (needsWorkspaceSetup) {
+            WorkspaceModeScreen(
+                state = state,
+                onSelectMode = viewModel::selectWorkspaceMode,
+                onCreateSingleSchool = viewModel::createSingleSchool,
+                onUseExistingBranch = viewModel::useExistingBranchAsSingleSchool,
+                onBackToModeChoice = viewModel::switchWorkspaceMode,
+                onSignOutGoogle = {
+                    signOutGoogle(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onBeforeSignOut = { viewModel.stopCloudListeners() }
+                    )
+                }
+            )
+        } else when (state.session) {
             UserSession.LoggedOut -> {
                 LoginScreen(
                     state = state,
@@ -156,7 +181,8 @@ private fun LittleBloomSignedInApp(
                     onLoginTeacherCredentials = viewModel::loginAsTeacherByCredentials,
                     onLoginTeacherDirect = viewModel::loginAsTeacherDirect,
                     onLoginParentCredentials = viewModel::loginAsParentByCredentials,
-                    onLoginParentStudent = viewModel::loginAsParentStudent
+                    onLoginParentStudent = viewModel::loginAsParentStudent,
+                    onSwitchWorkspaceMode = viewModel::switchWorkspaceMode
                 )
             }
 
@@ -239,12 +265,13 @@ private fun AdminShell(
             AdminTopHeader(
                 settings = state.settings,
                 session = state.session,
-                branches = state.branches,
+                branches = state.visibleBranches,
                 selectedBranchId = state.selectedBranchId,
                 onSelectBranch = viewModel::selectBranch,
                 onLogout = viewModel::logout,
                 moduleTitle = state.activeModule?.title,
-                onBack = if (state.activeModule != null) viewModel::closeModule else null
+                onBack = if (state.activeModule != null) viewModel::closeModule else null,
+                workspaceMode = state.workspaceMode
             )
         },
         bottomBar = {
@@ -404,6 +431,7 @@ private fun AdminShell(
                         onDeleteBranch = viewModel::deleteBranch,
                         onResetDemoData = viewModel::resetDemoData,
                         onSyncNow = viewModel::syncNow,
+                        onSwitchWorkspaceMode = viewModel::switchWorkspaceMode,
                         onSignOutGoogle = {
                             signOutGoogle(
                                 credentialManager = credentialManager,

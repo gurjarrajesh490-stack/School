@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.example.ui.theme.RoyalBlue
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -109,7 +111,7 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String) -> Unit = {}
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context")
@@ -133,11 +135,19 @@ fun onGoogleSignInClicked(
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Unexpected credential type received from Google")
+                onAuthError("Unexpected credential type received from Google.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(
+                "Sign-in cancelled ya SHA-1 verify nahi hua. Agar account select karne ke baad wapas aa raha hai, to GitHub se LittleBloom-debug.apk install karein ya Release APK ka SHA-1 Firebase (school-52795) me add karein."
+            )
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Credential Manager error: ${e.type} - ${e.message}", e)
+            val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                ?: e.localizedMessage
+                ?: e.type
+            onAuthError("Google Sign-In failed: $detail")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -195,11 +205,19 @@ fun GoogleSignInButton(
                     onAuthError(msg)
                 },
                 scope = scope,
-                onAuthCancelled = { isLoading = false }
+                onAuthCancelled = { hint ->
+                    isLoading = false
+                    onAuthError(hint)
+                }
             )
         },
         enabled = !isLoading,
-        colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = RoyalBlue,
+            contentColor = Color.White,
+            disabledContainerColor = RoyalBlue.copy(alpha = 0.72f),
+            disabledContentColor = Color.White.copy(alpha = 0.8f)
+        ),
         shape = RoundedCornerShape(16.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -209,18 +227,26 @@ fun GoogleSignInButton(
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = Color.White,
                 strokeWidth = 2.dp
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Signing in...",
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
             )
         } else {
             Icon(
                 imageVector = Icons.Default.CloudDone,
                 contentDescription = null,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = label,
+                color = Color.White,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
             )
         }

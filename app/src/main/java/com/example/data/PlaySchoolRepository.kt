@@ -75,6 +75,18 @@ class PlaySchoolRepository(
         return cloudSync?.upsertBranch(saved) ?: Result.success(Unit)
     }
 
+    suspend fun saveBranchReturningSaved(branch: BranchEntity): BranchEntity {
+        val saved = if (branch.id == 0) {
+            val newId = dao.insertBranch(branch).toInt()
+            branch.copy(id = newId)
+        } else {
+            dao.updateBranch(branch)
+            branch
+        }
+        cloudSync?.upsertBranch(saved)
+        return saved
+    }
+
     suspend fun deleteBranch(id: Int): Result<Unit> {
         dao.deleteBranch(id)
         return cloudSync?.deleteDoc("branches", id.toString()) ?: Result.success(Unit)

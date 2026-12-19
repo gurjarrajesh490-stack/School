@@ -90,7 +90,10 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Little Bloom,O=Little Bloom Play Schools,C=IN"
           fi
+          echo "=== DEBUG APK KEYSTORE SHA-1 (registered in school-52795) ==="
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          echo "=== RELEASE APK KEYSTORE SHA-1 (add to Firebase Console for Release Google Sign-In) ==="
+          keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" | grep -E "SHA1:|SHA256:" || true
           ls -la debug.keystore my-upload-key.jks
 
       - name: Build Debug APK

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -22,9 +24,9 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +55,7 @@ import com.example.data.AppSettingsEntity
 import com.example.data.BranchEntity
 import com.example.data.CloudSyncStatus
 import com.example.data.UserSession
+import com.example.data.WorkspaceMode
 import com.example.ui.PlaySchoolUiState
 import com.example.ui.components.ContactFooter
 import com.example.ui.components.StatusPill
@@ -73,9 +76,12 @@ fun SettingsScreen(
     onDeleteBranch: (Int) -> Unit,
     onResetDemoData: () -> Unit,
     onSyncNow: () -> Unit = {},
+    onSwitchWorkspaceMode: () -> Unit = {},
     onSignOutGoogle: () -> Unit = {}
 ) {
-    val isOwner = state.session is UserSession.FranchiseOwner
+    val isDark = isSystemInDarkTheme()
+    val isSingleMode = state.workspaceMode == WorkspaceMode.SINGLE
+    val isOwner = state.session is UserSession.FranchiseOwner && !isSingleMode
     val currentSchool = state.activeBranch
 
     var brandName by remember(state.settings) { mutableStateOf(state.settings.brandName) }
@@ -111,24 +117,55 @@ fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Workspace Mode Switcher Card
+        item {
+            SettingsCard(title = "School Mode") {
+                Text(
+                    text = if (isSingleMode) {
+                        "Single School Owner (1 School Only • Roles: Admin, Staff, Student)"
+                    } else {
+                        "Multiple School / Franchise Owner (Master Admin + Franchise Admins + Staff + Students)"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onSwitchWorkspaceMode,
+                    modifier = Modifier.fillMaxWidth().testTag("switch_workspace_mode_button")
+                ) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isSingleMode) "Switch to Multi-School Mode" else "Switch to Single School Mode")
+                }
+            }
+        }
+
         // Cloud Backup & Sync Card (visible to Owner & Principal)
         item {
             val status = state.cloudSyncStatus
             val (badgeColor, badgeBg, label, detail) = when (status) {
                 is CloudSyncStatus.Synced -> Quad(
-                    PastelMintAccent, PastelMintBg, "Cloud Synced",
+                    if (isDark) Color(0xFF4ADE80) else PastelMintAccent,
+                    if (isDark) Color(0xFF0D2E20) else PastelMintBg,
+                    "Cloud Synced",
                     "Account: ${status.email}\nLast synced: ${status.lastSyncedLabel}"
                 )
                 is CloudSyncStatus.Syncing -> Quad(
-                    PastelSkyAccent, PastelSkyBg, "Syncing...",
+                    if (isDark) Color(0xFF38BDF8) else PastelSkyAccent,
+                    if (isDark) Color(0xFF0C2340) else PastelSkyBg,
+                    "Syncing...",
                     status.message
                 )
                 is CloudSyncStatus.Error -> Quad(
-                    PastelRoseAccent, PastelRoseBg, "Sync Error",
+                    if (isDark) Color(0xFFFDA4AF) else PastelRoseAccent,
+                    if (isDark) Color(0xFF3B121B) else PastelRoseBg,
+                    "Sync Error",
                     status.message
                 )
                 CloudSyncStatus.Idle -> Quad(
-                    PastelSkyAccent, PastelSkyBg, "Ready",
+                    if (isDark) Color(0xFF38BDF8) else PastelSkyAccent,
+                    if (isDark) Color(0xFF0C2340) else PastelSkyBg,
+                    "Ready",
                     "Connected to Firebase Cloud Sync"
                 )
             }
@@ -177,10 +214,10 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = onSignOutGoogle,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PastelRoseAccent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isDark) Color(0xFFFDA4AF) else PastelRoseAccent),
                         modifier = Modifier.weight(1f).testTag("sign_out_google_button")
                     ) {
-                        Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Sign Out")
                     }

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActivityPostEntity
@@ -24,6 +25,9 @@ import com.example.data.StudentEntity
 import com.example.data.TeacherEntity
 import com.example.data.UpiPaymentRequestEntity
 import com.example.data.UserSession
+import com.example.data.WorkspaceMode
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,15 +96,26 @@ data class PlaySchoolUiState(
     val dailyCareLogs: List<DailyCareLogEntity> = emptyList(),
     val expenses: List<ExpenseEntity> = emptyList(),
     val upiRequests: List<UpiPaymentRequestEntity> = emptyList(),
-    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle,
+    val workspaceMode: WorkspaceMode = WorkspaceMode.UNSET,
+    val singleSchoolId: Int? = null,
+    val googleEmail: String = "",
+    val googleDisplayName: String = ""
 ) {
+    val visibleBranches: List<BranchEntity>
+        get() = if (workspaceMode == WorkspaceMode.SINGLE && singleSchoolId != null) {
+            branches.filter { it.id == singleSchoolId }
+        } else {
+            branches
+        }
+
     val effectiveBranchId: Int?
         get() = when (val s = session) {
             is UserSession.Principal -> s.branchId
             is UserSession.Teacher -> s.branchId
             is UserSession.FranchiseOwner -> selectedBranchId
             is UserSession.Parent -> students.find { it.id == s.studentId }?.branchId
-            UserSession.LoggedOut -> null
+            UserSession.LoggedOut -> if (workspaceMode == WorkspaceMode.SINGLE) singleSchoolId else null
         }
 
     val activeBranch: BranchEntity?
@@ -233,7 +248,9 @@ private data class NavState(
     val preselectedReminderStudentId: Int? = null,
     val receiptModalPayment: FeePaymentEntity? = null,
     val snackbarMessage: String? = null,
-    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle,
+    val workspaceMode: WorkspaceMode = WorkspaceMode.UNSET,
+    val singleSchoolId: Int? = null
 )
 
 class PlaySchoolViewModel(
@@ -242,10 +259,31 @@ class PlaySchoolViewModel(
     private val userId: String
 ) : ViewModel() {
 
+    private val workspacePrefs = application.getSharedPreferences("little_bloom_workspace", Context.MODE_PRIVATE)
+    private val googleEmail: String = Firebase.auth.currentUser?.email.orEmpty()
+    private val googleDisplayName: String = Firebase.auth.currentUser?.displayName.orEmpty()
     private val dao = PlaySchoolDatabase.getInstance(application).dao()
     private val cloudSync = FirestoreCloudSync(firestore, dao, userId)
     private val repository = PlaySchoolRepository(dao, cloudSync)
-    private val navState = MutableStateFlow(NavState())
+    private val navState = MutableStateFlow(loadInitialNavState())
+
+    private fun loadInitialNavState(): NavState {
+        val rawMode = workspacePrefs.getString("mode_$userId", WorkspaceMode.UNSET.name)
+        val parsedMode = runCatching { WorkspaceMode.valueOf(rawMode ?: WorkspaceMode.UNSET.name) }
+            .getOrDefault(WorkspaceMode.UNSET)
+        val savedSchoolId = workspacePrefs.getInt("single_school_id_$userId", -1).takeIf { it > 0 }
+        return NavState(
+            workspaceMode = parsedMode,
+            singleSchoolId = savedSchoolId
+        )
+    }
+
+    private fun persistWorkspacePrefs(mode: WorkspaceMode, schoolId: Int?) {
+        workspacePrefs.edit()
+            .putString("mode_$userId", mode.name)
+            .putInt("single_school_id_$userId", schoolId ?: -1)
+            .apply()
+    }
 
     private val coreDataFlow = combine(
         repository.settings,
@@ -307,7 +345,11 @@ class PlaySchoolViewModel(
             dailyCareLogs = smart.dailyCareLogs,
             expenses = smart.expenses,
             upiRequests = smart.upiRequests,
-            cloudSyncStatus = nav.cloudSyncStatus
+            cloudSyncStatus = nav.cloudSyncStatus,
+            workspaceMode = nav.workspaceMode,
+            singleSchoolId = nav.singleSchoolId,
+            googleEmail = googleEmail,
+            googleDisplayName = googleDisplayName
         )
     }.stateIn(
         scope = viewModelScope,
@@ -323,7 +365,105 @@ class PlaySchoolViewModel(
                     navState.value = navState.value.copy(cloudSyncStatus = status)
                 }
             )
-            navState.value = navState.value.copy(isReady = true)
+            // If Single School mode had a saved branch ID that no longer exists, clear it so setup runs cleanly
+            val cur = navState.value
+            val validSingleId = cur.singleSchoolId?.takeIf { id ->
+                dao.getBranchesOnce().any { it.id == id }
+            }
+            if (cur.singleSchoolId != null && validSingleId == null) {
+                persistWorkspacePrefs(cur.workspaceMode, null)
+                navState.value = cur.copy(isReady = true, singleSchoolId = null)
+            } else {
+                navState.value = cur.copy(isReady = true)
+            }
+        }
+    }
+
+    fun selectWorkspaceMode(mode: WorkspaceMode) {
+        val currentSchoolId = if (mode == WorkspaceMode.SINGLE) navState.value.singleSchoolId else navState.value.singleSchoolId
+        persistWorkspacePrefs(mode, currentSchoolId)
+        navState.value = navState.value.copy(
+            workspaceMode = mode,
+            session = UserSession.LoggedOut,
+            activeModule = null,
+            selectedBranchId = if (mode == WorkspaceMode.SINGLE) currentSchoolId else null
+        )
+    }
+
+    fun switchWorkspaceMode() {
+        persistWorkspacePrefs(WorkspaceMode.UNSET, navState.value.singleSchoolId)
+        navState.value = navState.value.copy(
+            workspaceMode = WorkspaceMode.UNSET,
+            session = UserSession.LoggedOut,
+            activeModule = null,
+            selectedBranchId = null,
+            preselectedReminderStudentId = null,
+            receiptModalPayment = null
+        )
+    }
+
+    fun useExistingBranchAsSingleSchool(branchId: Int) {
+        persistWorkspacePrefs(WorkspaceMode.SINGLE, branchId)
+        navState.value = navState.value.copy(
+            workspaceMode = WorkspaceMode.SINGLE,
+            singleSchoolId = branchId,
+            session = UserSession.Principal(branchId),
+            selectedBranchId = branchId,
+            activeAdminTab = AdminTab.HOME,
+            activeModule = null,
+            snackbarMessage = "Single School linked! Aap Admin ke roop me logged in hain."
+        )
+    }
+
+    fun createSingleSchool(
+        schoolName: String,
+        cityArea: String,
+        address: String,
+        phone: String,
+        adminName: String,
+        adminEmail: String,
+        adminPassword: String,
+        upiId: String
+    ) {
+        viewModelScope.launch {
+            val cleanPhone = phone.ifBlank { "7230039578" }
+            val created = repository.saveBranchReturningSaved(
+                BranchEntity(
+                    name = schoolName,
+                    cityArea = cityArea.ifBlank { "Main Campus" },
+                    address = address,
+                    phone = cleanPhone,
+                    principalName = adminName,
+                    principalEmail = adminEmail.lowercase(),
+                    principalPassword = adminPassword,
+                    franchisePlan = "Single School Owner",
+                    franchiseFee = 0,
+                    franchiseExpiryDate = DateUtils.offsetDaysIso(365),
+                    royaltyStatus = "PAID",
+                    upiId = upiId.ifBlank { "littlebloom@upi" },
+                    isActive = true
+                )
+            )
+            // Update brand title so headers & receipts display the user's school name
+            val currentSettings = uiState.value.settings
+            repository.saveSettings(
+                currentSettings.copy(
+                    brandName = schoolName,
+                    tagline = "Single School Management & Membership Suite",
+                    phone = cleanPhone,
+                    website = ""
+                )
+            )
+            persistWorkspacePrefs(WorkspaceMode.SINGLE, created.id)
+            navState.value = navState.value.copy(
+                workspaceMode = WorkspaceMode.SINGLE,
+                singleSchoolId = created.id,
+                session = UserSession.Principal(created.id),
+                selectedBranchId = created.id,
+                activeAdminTab = AdminTab.HOME,
+                activeModule = null,
+                snackbarMessage = "School ban gaya! Aap Admin hain — ab andar Staff email IDs add karein."
+            )
         }
     }
 
@@ -371,9 +511,9 @@ class PlaySchoolViewModel(
     fun loginAsPrincipalByCredentials(loginId: String, password: String): String? {
         val idClean = loginId.trim().lowercase()
         val passClean = password.trim()
-        val match = uiState.value.branches.find {
+        val match = uiState.value.visibleBranches.find {
             it.principalEmail.trim().lowercase() == idClean && it.principalPassword == passClean
-        } ?: return "Invalid Principal Login ID or Password. Check credentials shared by Franchise Owner."
+        } ?: return "Invalid Admin Login ID or Password."
         if (!match.isActive) {
             return "${match.name} is currently Suspended. Please contact the Franchise Owner."
         }
@@ -402,9 +542,14 @@ class PlaySchoolViewModel(
     fun loginAsTeacherByCredentials(loginId: String, password: String): String? {
         val idClean = loginId.trim().lowercase()
         val passClean = password.trim()
-        val match = uiState.value.teachers.find {
+        val pool = if (navState.value.workspaceMode == WorkspaceMode.SINGLE && navState.value.singleSchoolId != null) {
+            uiState.value.teachers.filter { it.branchId == navState.value.singleSchoolId }
+        } else {
+            uiState.value.teachers
+        }
+        val match = pool.find {
             it.email.trim().lowercase() == idClean && it.password == passClean
-        } ?: return "Invalid Teacher Login ID or Password. Ask your School Principal for credentials."
+        } ?: return "Invalid Staff Email or Password. Ask your School Admin to create your login inside Staff/Teachers."
         val school = uiState.value.branches.find { it.id == match.branchId }
         if (school != null && !school.isActive) {
             return "${school.name} is currently Suspended. Login disabled."

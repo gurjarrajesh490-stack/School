@@ -248,3 +248,9 @@ sealed interface UserSession {
     data class Teacher(val teacherId: Int, val branchId: Int, val assignedBatch: String) : UserSession
     data class Parent(val studentId: Int, val parentPhone: String) : UserSession
 }
+
+enum class WorkspaceMode {
+    UNSET,
+    SINGLE,
+    MULTI
+}

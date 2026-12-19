@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cake
@@ -29,8 +31,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -134,7 +134,7 @@ fun ExpensesScreen(
                         title = "Fee Collected",
                         value = DateUtils.formatInr(collected, state.settings.currencySymbol),
                         subtitle = "Income",
-                        icon = Icons.Default.TrendingUp,
+                        icon = Icons.AutoMirrored.Filled.TrendingUp,
                         bgColor = PastelMintBg,
                         accentColor = PastelMintAccent,
                         modifier = Modifier.weight(1f)
@@ -143,7 +143,7 @@ fun ExpensesScreen(
                         title = "Total Expenses",
                         value = DateUtils.formatInr(totalExp, state.settings.currencySymbol),
                         subtitle = "${state.filteredExpenses.size} entries",
-                        icon = Icons.Default.TrendingDown,
+                        icon = Icons.AutoMirrored.Filled.TrendingDown,
                         bgColor = PastelRoseBg,
                         accentColor = PastelRoseAccent,
                         modifier = Modifier.weight(1f)

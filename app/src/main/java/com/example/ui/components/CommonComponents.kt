@@ -80,6 +80,7 @@ import com.example.data.DateUtils
 import com.example.data.FeePaymentEntity
 import com.example.data.StudentEntity
 import com.example.data.UserSession
+import com.example.data.WorkspaceMode
 import com.example.ui.theme.PastelAmberAccent
 import com.example.ui.theme.PastelAmberBg
 import com.example.ui.theme.PastelMintAccent
@@ -232,7 +233,8 @@ fun AdminTopHeader(
     onSelectBranch: (Int?) -> Unit,
     onLogout: () -> Unit,
     moduleTitle: String? = null,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    workspaceMode: WorkspaceMode = WorkspaceMode.MULTI
 ) {
     var branchMenuOpen by remember { mutableStateOf(false) }
     val isOwner = session is UserSession.FranchiseOwner
@@ -300,7 +302,11 @@ fun AdminTopHeader(
                                 shape = RoundedCornerShape(99.dp)
                             ) {
                                 Text(
-                                    text = if (isOwner) "FRANCHISE OWNER" else "SCHOOL PRINCIPAL",
+                                    text = when {
+                                        isOwner -> "MASTER ADMIN"
+                                        workspaceMode == WorkspaceMode.SINGLE -> "SCHOOL ADMIN"
+                                        else -> "FRANCHISE ADMIN"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = RoyalBlueDark,
