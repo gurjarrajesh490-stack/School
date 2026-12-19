@@ -3,7 +3,10 @@ package com.example.data
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +59,36 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+const val REGISTERED_FIREBASE_SHA1 = "10:92:6A:E2:3D:0E:7F:37:91:D9:F0:DE:0E:7C:78:1D:DC:0F:FB:2C"
+
+@Suppress("DEPRECATION")
+fun getInstalledApkSha1(context: Context): String {
+    return try {
+        val pm = context.packageManager
+        val pkgName = context.packageName
+        val signatureBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo
+            val sig = if (signingInfo?.hasMultipleSigners() == true) {
+                signingInfo.apkContentsSigners.firstOrNull()
+            } else {
+                signingInfo?.signingCertificateHistory?.firstOrNull()
+            }
+            sig?.toByteArray()
+        } else {
+            pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES)
+                .signatures
+                ?.firstOrNull()
+                ?.toByteArray()
+        } ?: return "UNKNOWN"
+        val digest = MessageDigest.getInstance("SHA-1").digest(signatureBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    } catch (e: Exception) {
+        Log.w("Auth", "Could not read APK SHA-1: ${e.message}")
+        "UNKNOWN"
+    }
 }
 
 fun attemptAutoSignIn(
@@ -139,15 +172,23 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled(
-                "Sign-in cancelled ya SHA-1 verify nahi hua. Agar account select karne ke baad wapas aa raha hai, to GitHub se LittleBloom-debug.apk install karein ya Release APK ka SHA-1 Firebase (school-52795) me add karein."
-            )
+            val rawError = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                ?: e.message?.takeIf { it.isNotBlank() }
+                ?: "Cancelled by Google / user"
+            val currentSha1 = getInstalledApkSha1(context)
+            val shaMatched = currentSha1.equals(REGISTERED_FIREBASE_SHA1, ignoreCase = true)
+            val hint = if (!shaMatched && currentSha1 != "UNKNOWN") {
+                "Error: $rawError\n\nYeh APK alag SHA-1 se signed hai. Niche 'Copy SHA-1' daba kar Firebase Console (school-52795 -> com.aistudio.littlebloom.school) me add karein ya LittleBloom-debug.apk install karein."
+            } else {
+                "Error: $rawError\n\nSHA-1 match hai ($currentSha1). Firebase Console > Authentication > Sign-in method me Google enabled check karein."
+            }
+            onAuthCancelled(hint)
         } catch (e: GetCredentialException) {
             Log.e("Auth", "Credential Manager error: ${e.type} - ${e.message}", e)
             val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
                 ?: e.localizedMessage
                 ?: e.type
-            onAuthError("Google Sign-In failed: $detail")
+            onAuthError("Google Sign-In failed (${e.type}): $detail")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

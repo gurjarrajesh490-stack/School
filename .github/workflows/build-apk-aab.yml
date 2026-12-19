@@ -91,9 +91,23 @@ jobs:
               -dname "CN=Little Bloom,O=Little Bloom Play Schools,C=IN"
           fi
           echo "=== DEBUG APK KEYSTORE SHA-1 (registered in school-52795) ==="
-          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          DEBUG_SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep "SHA1:" | awk '{print $2}' || echo "UNKNOWN")
+          echo "DEBUG_SHA1=$DEBUG_SHA1"
           echo "=== RELEASE APK KEYSTORE SHA-1 (add to Firebase Console for Release Google Sign-In) ==="
-          keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" | grep -E "SHA1:|SHA256:" || true
+          RELEASE_SHA1=$(keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" | grep "SHA1:" | awk '{print $2}' || echo "UNKNOWN")
+          echo "RELEASE_SHA1=$RELEASE_SHA1"
+          {
+            echo "## Little Bloom Signing SHA-1 Fingerprints"
+            echo "- **Debug APK SHA-1 (\`LittleBloom-debug.apk\`):** \`$DEBUG_SHA1\`"
+            echo "- **Expected Firebase SHA-1 (\`school-52795\`):** \`10:92:6A:E2:3D:0E:7F:37:91:D9:F0:DE:0E:7C:78:1D:DC:0F:FB:2C\`"
+            echo "- **Release APK SHA-1 (\`LittleBloom-release.apk\`):** \`$RELEASE_SHA1\`"
+            echo ""
+            if [ "$DEBUG_SHA1" = "10:92:6A:E2:3D:0E:7F:37:91:D9:F0:DE:0E:7C:78:1D:DC:0F:FB:2C" ]; then
+              echo "✅ **Debug APK SHA-1 matches Firebase!** Install \`LittleBloom-debug.apk\` for Google Sign-In."
+            else
+              echo "⚠️ **Debug APK SHA-1 does NOT match!** Make sure \`debug.keystore.base64\` is in the repo, OR add \`$DEBUG_SHA1\` to Firebase Console → \`school-52795\` → \`com.aistudio.littlebloom.school\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
           ls -la debug.keystore my-upload-key.jks
 
       - name: Build Debug APK

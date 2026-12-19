@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PhonelinkSetup
 import androidx.compose.material.icons.filled.Security
@@ -30,6 +36,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,12 +55,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.data.GoogleSignInButton
+import com.example.data.REGISTERED_FIREBASE_SHA1
 import com.example.data.attemptAutoSignIn
+import com.example.data.getInstalledApkSha1
 import com.example.ui.theme.PastelMintAccent
 import com.example.ui.theme.PastelMintBg
 import com.example.ui.theme.PastelPeachAccent
@@ -208,6 +219,8 @@ fun CloudAuthScreen(
                 }
 
                 if (errorMessage != null) {
+                    val installedSha1 = remember(context) { getInstalledApkSha1(context) }
+                    val shaMatched = installedSha1.equals(REGISTERED_FIREBASE_SHA1, ignoreCase = true)
                     Surface(
                         color = errorBg,
                         shape = RoundedCornerShape(14.dp),
@@ -216,33 +229,78 @@ fun CloudAuthScreen(
                             .border(1.dp, errorFg.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                             .testTag("auth_error_banner")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ErrorOutline,
-                                contentDescription = null,
-                                tint = errorFg,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = errorMessage ?: "",
-                                color = errorFg,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { errorMessage = null },
-                                modifier = Modifier.size(48.dp)
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Dismiss error",
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = null,
                                     tint = errorFg,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(18.dp).padding(top = 2.dp)
                                 )
+                                Text(
+                                    text = errorMessage ?: "",
+                                    color = errorFg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { errorMessage = null },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Dismiss error",
+                                        tint = errorFg,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (installedSha1 != "UNKNOWN") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = if (shaMatched) {
+                                                "App SHA-1: MATCHED (school-52795)"
+                                            } else {
+                                                "App SHA-1: MISMATCH! (Add to Firebase)"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (shaMatched) mintTint else errorFg
+                                        )
+                                        Text(
+                                            text = installedSha1,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("App SHA-1", installedSha1))
+                                        Toast.makeText(context, "SHA-1 copied!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = errorFg),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("copy_apk_sha1_button")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy APK SHA-1", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                     }
