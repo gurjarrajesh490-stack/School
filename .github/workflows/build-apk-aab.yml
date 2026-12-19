@@ -112,35 +112,35 @@ jobs:
         run: |
           gradle assembleRelease bundleRelease -x lintVitalAnalyzeRelease --no-daemon --no-configuration-cache --console=plain --stacktrace
 
-      - name: Collect APK & AAB files
+      - name: Collect APK, AAB & Desktop Launcher files
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/LittleBloom-debug.apk
           cp app/build/outputs/apk/release/app-release.apk dist/LittleBloom-release.apk
           cp app/build/outputs/bundle/release/app-release.aab dist/LittleBloom-release.aab
+          if [ -d desktop ]; then
+            cp desktop/LittleBloom-Desktop.html dist/LittleBloom-Desktop.html
+            (cd desktop && zip -r ../dist/LittleBloom-Desktop-Windows.zip .)
+          fi
           ls -lh dist/
 
-      - name: Upload APK & AAB Artifacts
+      - name: Upload APK, AAB & Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LittleBloom-APK-and-AAB
+          name: LittleBloom-APK-AAB-and-Desktop
           path: dist/*
 
       - name: Publish Direct Download Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ASSETS="dist/LittleBloom-debug.apk dist/LittleBloom-release.apk dist/LittleBloom-release.aab"
+          [ -f dist/LittleBloom-Desktop.html ] && ASSETS="$ASSETS dist/LittleBloom-Desktop.html"
+          [ -f dist/LittleBloom-Desktop-Windows.zip ] && ASSETS="$ASSETS dist/LittleBloom-Desktop-Windows.zip"
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest \
-              dist/LittleBloom-debug.apk \
-              dist/LittleBloom-release.apk \
-              dist/LittleBloom-release.aab \
-              --clobber
+            gh release upload latest $ASSETS --clobber
           else
-            gh release create latest \
-              dist/LittleBloom-debug.apk \
-              dist/LittleBloom-release.apk \
-              dist/LittleBloom-release.aab \
-              --title "Little Bloom — Direct APK & AAB Download" \
-              --notes "Direct download links for Little Bloom Play Schools Android App (APK for direct phone install, AAB for Google Play Console)."
+            gh release create latest $ASSETS \
+              --title "Little Bloom — Direct APK, AAB & Desktop Download" \
+              --notes "Direct download links for Little Bloom Play Schools: Android APK (direct install), Release AAB (Google Play Console), and Windows Desktop Launcher package (LittleBloom-Desktop-Windows.zip + LittleBloom-Desktop.html)."
           fi

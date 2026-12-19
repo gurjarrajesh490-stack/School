@@ -12,4 +12,6 @@ After pushing this project to GitHub:
    - `LittleBloom-debug.apk` — Install directly on any Android phone
    - `LittleBloom-release.apk` — Release APK build
    - `LittleBloom-release.aab` — Android App Bundle for Google Play Console
+   - `LittleBloom-Desktop-Windows.zip` — Windows Desktop Launcher (`.url` shortcut + app-window `.bat` + HTML hub)
+   - `LittleBloom-Desktop.html` — Single-file Desktop launcher & direct download page
 4. You can also download the zip from the **Artifacts** section at the bottom of the workflow run.

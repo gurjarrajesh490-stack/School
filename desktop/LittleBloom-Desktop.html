@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Little Bloom — Desktop &amp; Mobile Launcher</title>
+  <style>
+    :root {
+      --blue: #1D4ED8;
+      --blue-dark: #1E3A8A;
+      --yellow: #FACC15;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --text: #0F172A;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+      padding: 20px;
+      color: var(--text);
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    }
+    .badge {
+      display: inline-block;
+      background: #FEF9C3;
+      color: #854D0E;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 28px; color: var(--blue-dark); }
+    p { margin: 0 0 20px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+    .btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 15px;
+      margin-bottom: 10px;
+      transition: transform 0.1s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--blue); color: #FFFFFF; }
+    .btn-secondary { background: #EFF6FF; color: var(--blue-dark); border: 1px solid #BFDBFE; }
+    .btn-outline { background: #F8FAFC; color: var(--text); border: 1px solid #CBD5E1; }
+    .section { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 20px 0 8px; }
+    .footer { margin-top: 20px; padding-top: 14px; border-top: 1px solid #E2E8F0; font-size: 12px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Little Bloom Play Schools</div>
+    <h1>Desktop &amp; Mobile Launcher</h1>
+    <p>Open Little Bloom directly on your Windows PC / Laptop or download the Android APK &amp; Play Store AAB files below.</p>
+
+    <a class="btn btn-primary" href="https://ais-pre-dtcv5l2j4b6lilezov5chv-740139890766.asia-southeast1.run.app" target="_blank" rel="noopener">
+      Open Little Bloom on Desktop
+    </a>
+
+    <div class="section">Direct Android Downloads</div>
+    <a class="btn btn-secondary" href="https://github.com/gurjarrajesh490-stack/School-Project-/releases/download/latest/LittleBloom-debug.apk">
+      Download Debug APK (Direct Phone Install)
+    </a>
+    <a class="btn btn-outline" href="https://github.com/gurjarrajesh490-stack/School-Project-/releases/download/latest/LittleBloom-release.apk">
+      Download Release APK
+    </a>
+    <a class="btn btn-outline" href="https://github.com/gurjarrajesh490-stack/School-Project-/releases/download/latest/LittleBloom-release.aab">
+      Download Release AAB (Play Console)
+    </a>
+
+    <div class="footer">Support Phone: 7230039578</div>
+  </div>
+</body>
+</html>
