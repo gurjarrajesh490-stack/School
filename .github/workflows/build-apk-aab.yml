@@ -1,0 +1,146 @@
+name: Build APK & AAB
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Little Bloom APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK & accept licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using Android SDK at: $SDK_ROOT"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Downloading Android cmdline-tools..."
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            mv /tmp/cmdline-extract/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel=1 "platforms;android-36.1" || true
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare CI environment & keystores
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'littlebloom123' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'littlebloom123' }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          touch .env
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Restoring app/google-services.json from GitHub Secret GOOGLE_SERVICES_JSON..."
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          echo "=== FIREBASE CONFIG CHECK ==="
+          ls -la app/google-services.json app/src/main/res/values/firebase_applet_config.xml || true
+          if [ -f app/google-services.json ]; then
+            grep -E "project_id|package_name|certificate_hash" app/google-services.json || true
+          else
+            echo "ERROR: app/google-services.json is MISSING in this GitHub repository!"
+            echo "Upload app/google-services.json (from Firebase Console -> school-52795 -> com.aistudio.littlebloom.school) OR add GitHub Secret GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            echo "Decoding project debug.keystore.base64 so SHA-1 matches Firebase Google Sign-In..."
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f debug.keystore ]; then
+            echo "WARNING: debug.keystore.base64 not found, generating temporary debug.keystore"
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ ! -f my-upload-key.jks ]; then
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -storepass "$STORE_PASSWORD" \
+              -alias upload \
+              -keypass "$KEY_PASSWORD" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Little Bloom,O=Little Bloom Play Schools,C=IN"
+          fi
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          ls -la debug.keystore my-upload-key.jks
+
+      - name: Build Debug APK
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --no-configuration-cache --console=plain 2>&1 | tee /tmp/build_debug.log || {
+            echo "=== EXACT KOTLIN / GRADLE ERRORS ==="
+            grep -E "^e: |Unresolved reference|No matching client|FAILURE:|What went wrong:" /tmp/build_debug.log | head -n 40 || true
+            echo "=== GOOGLE SERVICES GENERATED STRINGS ==="
+            cat app/build/generated/res/processDebugGoogleServices/values/values.xml 2>/dev/null || echo "MISSING generated values.xml"
+            exit 1
+          }
+
+      - name: Build Release APK & Release AAB
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'littlebloom123' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'littlebloom123' }}
+        run: |
+          gradle assembleRelease bundleRelease -x lintVitalAnalyzeRelease --no-daemon --no-configuration-cache --console=plain --stacktrace
+
+      - name: Collect APK & AAB files
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/LittleBloom-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/LittleBloom-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/LittleBloom-release.aab
+          ls -lh dist/
+
+      - name: Upload APK & AAB Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LittleBloom-APK-and-AAB
+          path: dist/*
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest \
+              dist/LittleBloom-debug.apk \
+              dist/LittleBloom-release.apk \
+              dist/LittleBloom-release.aab \
+              --clobber
+          else
+            gh release create latest \
+              dist/LittleBloom-debug.apk \
+              dist/LittleBloom-release.apk \
+              dist/LittleBloom-release.aab \
+              --title "Little Bloom — Direct APK & AAB Download" \
+              --notes "Direct download links for Little Bloom Play Schools Android App (APK for direct phone install, AAB for Google Play Console)."
+          fi

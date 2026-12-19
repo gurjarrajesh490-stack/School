@@ -1,11 +1,15 @@
-<div align="center">
+# Little Bloom Play Schools — Android App
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Multi-branch Play School Management, Digital Attendance, Fee Receipts, WhatsApp Reminders, and Parent Portal Android application built with Kotlin, Jetpack Compose, and Room.
 
-  <h1>Built with AI Studio</h2>
+## Direct APK & AAB Download via GitHub
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+After pushing this project to GitHub:
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+1. Open your repository's **Actions** tab and click **Build APK & AAB** (it starts automatically on every push, or click **Run workflow**).
+2. Wait ~3–4 minutes for the green checkmark.
+3. Open your repository's **Releases** section (`Latest`) for direct 1-click desktop & mobile downloads:
+   - `LittleBloom-debug.apk` — Install directly on any Android phone
+   - `LittleBloom-release.apk` — Release APK build
+   - `LittleBloom-release.aab` — Android App Bundle for Google Play Console
+4. You can also download the zip from the **Artifacts** section at the bottom of the workflow run.
